@@ -1,0 +1,225 @@
+```html
+<!DOCTYPE html>
+<html lang="pt-pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minha Lista de Tarefas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+        }
+
+        .task-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .task-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+
+        .completed {
+            text-decoration: line-through;
+            opacity: 0.6;
+        }
+
+        /* Esconder scrollbar mas manter funcionalidade */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <div class="max-w-md mx-auto bg-white rounded-3xl shadow-2xl overflow-hidden border border-gray-100">
+        <!-- Cabeçalho -->
+        <div class="bg-indigo-600 p-8 text-white">
+            <div class="flex justify-between items-center mb-4">
+                <h1 class="text-2xl font-bold">As Minhas Tarefas</h1>
+                <span id="date-display" class="text-indigo-100 text-sm"></span>
+            </div>
+            <div class="flex items-center gap-4 bg-indigo-700/50 p-4 rounded-2xl">
+                <div class="flex-1">
+                    <p class="text-xs uppercase tracking-wider font-semibold text-indigo-200">Progresso Hoje</p>
+                    <div class="w-full bg-indigo-900/30 h-2 rounded-full mt-2">
+                        <div id="progress-bar" class="bg-white h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="text-2xl font-bold" id="progress-text">0%</div>
+            </div>
+        </div>
+
+        <!-- Entrada de Dados -->
+        <div class="p-6 border-b border-gray-50">
+            <form id="todo-form" class="flex gap-2">
+                <input type="text" id="todo-input" 
+                    placeholder="O que precisa de fazer?" 
+                    class="flex-1 px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-gray-700"
+                    required>
+                <button type="submit" 
+                    class="bg-indigo-600 hover:bg-indigo-700 text-white p-3 rounded-xl transition-colors shadow-lg shadow-indigo-200">
+                    <i class="fas fa-plus"></i>
+                </button>
+            </form>
+        </div>
+
+        <!-- Filtros -->
+        <div class="flex justify-center gap-4 py-3 bg-gray-50/50 text-sm font-medium text-gray-500">
+            <button onclick="setFilter('all')" id="filter-all" class="text-indigo-600">Todas</button>
+            <button onclick="setFilter('active')" id="filter-active" class="hover:text-indigo-600">Ativas</button>
+            <button onclick="setFilter('completed')" id="filter-completed" class="hover:text-indigo-600">Concluídas</button>
+        </div>
+
+        <!-- Lista de Tarefas -->
+        <div id="todo-list" class="p-6 space-y-3 max-h-[400px] overflow-y-auto no-scrollbar">
+            <!-- As tarefas serão inseridas aqui via JavaScript -->
+            <div class="text-center py-10 text-gray-400">
+                <i class="fas fa-clipboard-list text-4xl mb-3 block opacity-20"></i>
+                Nenhuma tarefa por agora.
+            </div>
+        </div>
+
+        <!-- Rodapé -->
+        <div class="p-4 bg-gray-50 text-center">
+            <button onclick="clearCompleted()" class="text-xs font-semibold text-gray-400 hover:text-red-500 transition-colors uppercase tracking-widest">
+                Limpar Concluídas
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Estado da Aplicação
+        let todos = JSON.parse(localStorage.getItem('my_todos')) || [];
+        let currentFilter = 'all';
+
+        // Elementos do DOM
+        const todoForm = document.getElementById('todo-form');
+        const todoInput = document.getElementById('todo-input');
+        const todoList = document.getElementById('todo-list');
+        const dateDisplay = document.getElementById('date-display');
+        const progressBar = document.getElementById('progress-bar');
+        const progressText = document.getElementById('progress-text');
+
+        // Inicialização
+        window.onload = () => {
+            updateDate();
+            renderTodos();
+        };
+
+        function updateDate() {
+            const options = { weekday: 'long', day: 'numeric', month: 'long' };
+            dateDisplay.innerText = new Date().toLocaleDateString('pt-PT', options);
+        }
+
+        // Adicionar Tarefa
+        todoForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const text = todoInput.value.trim();
+            if (text) {
+                const newTodo = {
+                    id: Date.now(),
+                    text: text,
+                    completed: false,
+                    createdAt: new Date()
+                };
+                todos.unshift(newTodo);
+                todoInput.value = '';
+                saveAndRender();
+            }
+        });
+
+        // Alternar Estado
+        function toggleTodo(id) {
+            todos = todos.map(todo => 
+                todo.id === id ? { ...todo, completed: !todo.completed } : todo
+            );
+            saveAndRender();
+        }
+
+        // Eliminar Tarefa
+        function deleteTodo(id) {
+            todos = todos.filter(todo => todo.id !== id);
+            saveAndRender();
+        }
+
+        // Filtros
+        function setFilter(filter) {
+            currentFilter = filter;
+            document.querySelectorAll('[id^="filter-"]').forEach(btn => {
+                btn.classList.remove('text-indigo-600');
+                btn.classList.add('text-gray-500');
+            });
+            document.getElementById(`filter-${filter}`).classList.add('text-indigo-600');
+            renderTodos();
+        }
+
+        function clearCompleted() {
+            todos = todos.filter(todo => !todo.completed);
+            saveAndRender();
+        }
+
+        // Persistência e Renderização
+        function saveAndRender() {
+            localStorage.setItem('my_todos', JSON.stringify(todos));
+            renderTodos();
+        }
+
+        function renderTodos() {
+            let filteredTodos = todos;
+            if (currentFilter === 'active') filteredTodos = todos.filter(t => !t.completed);
+            if (currentFilter === 'completed') filteredTodos = todos.filter(t => t.completed);
+
+            if (filteredTodos.length === 0) {
+                todoList.innerHTML = `
+                    <div class="text-center py-10 text-gray-400">
+                        <i class="fas fa-clipboard-list text-4xl mb-3 block opacity-20"></i>
+                        Sem tarefas nesta categoria.
+                    </div>
+                `;
+            } else {
+                todoList.innerHTML = filteredTodos.map(todo => `
+                    <div class="task-card flex items-center gap-4 bg-white p-4 rounded-2xl border border-gray-100 group shadow-sm">
+                        <button onclick="toggleTodo(${todo.id})" 
+                            class="w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${todo.completed ? 'bg-green-500 border-green-500' : 'border-gray-300 hover:border-indigo-500'}">
+                            ${todo.completed ? '<i class="fas fa-check text-white text-[10px]"></i>' : ''}
+                        </button>
+                        <span class="flex-1 text-gray-700 font-medium ${todo.completed ? 'completed' : ''}">
+                            ${todo.text}
+                        </span>
+                        <button onclick="deleteTodo(${todo.id})" class="text-gray-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-all p-1">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </div>
+                `).join('');
+            }
+
+            updateProgress();
+        }
+
+        function updateProgress() {
+            if (todos.length === 0) {
+                progressBar.style.width = '0%';
+                progressText.innerText = '0%';
+                return;
+            }
+            const completedCount = todos.filter(t => t.completed).length;
+            const percentage = Math.round((completedCount / todos.length) * 100);
+            progressBar.style.width = `${percentage}%`;
+            progressText.innerText = `${percentage}%`;
+        }
+    </script>
+</body>
+</html>
+
+```
+    
